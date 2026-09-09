@@ -7,6 +7,8 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+from export_fatals import export_fatals_csv
+
 st.set_page_config(
     page_title="Traffic Fatalities Dashboard",
     layout="wide",
@@ -14,7 +16,7 @@ st.set_page_config(
 )
 
 DEFAULT_SHEET_NAME = "Crash Summaries"
-DEFAULT_FILES = ("Fatals.csv", "Fatals.xlsx", "Fatals.xls")
+DEFAULT_FILES = ("Fatals.xlsx", "Fatals.csv", "Fatals.xls")
 MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
                 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 CHART_WIDTH = 820  # ~8.5in at ~96dpi
@@ -47,7 +49,7 @@ TABLEAU_COLORS = [
 
 
 def resolve_default_dataset() -> Path:
-    """Return the first data file that matches the expected names."""
+    """Refresh the CSV from the monthly workbook before loading the dashboard."""
     script_dir = Path(__file__).resolve().parent
     candidate_dirs = [script_dir, script_dir.parent, script_dir / "data"]
 
@@ -55,11 +57,15 @@ def resolve_default_dataset() -> Path:
         for name in DEFAULT_FILES:
             candidate = directory / name
             if candidate.exists():
+                if candidate.suffix.lower() == ".xlsx":
+                    return export_fatals_csv(candidate)
                 return candidate
 
     for pattern in ("**/*.xlsx", "**/*.xls", "**/*.csv"):
         matches = list(script_dir.glob(pattern))
         if matches:
+            if matches[0].suffix.lower() == ".xlsx":
+                return export_fatals_csv(matches[0])
             return matches[0]
 
     raise FileNotFoundError("No Fatals CSV or spreadsheet file was found.")
@@ -788,7 +794,7 @@ def main():
 
     try:
         df_raw, data_source = load_dataframe()
-    except (FileNotFoundError, ValueError) as exc:
+    except (OSError, ValueError) as exc:
         st.error(str(exc))
         st.stop()
 

@@ -1,2 +1,5 @@
 __pycache__/
 *.pyc
+.*.csv.export.json
+.*.csv.*.tmp
+.*.csv.export.json.*.tmp
