@@ -23,6 +23,36 @@ still checks for a replacement workbook and updates the CSV as described above.
 Chart definitions are cached by their data and options, and each chart layer
 includes its own data to avoid blank charts during updates.
 
+## Scorecards
+
+The YTD view shows fatalities, fatal crashes, the difference from the prior
+five-year average, the latest month's fatalities, the last three months, and
+the last twelve months. Comparisons use matching periods; decreases are green
+and increases are red. Historical position uses the same YTD months in every
+represented year.
+
+Choose **Report through** to match the latest completed month in your workbook.
+It defaults to the last completed calendar month and allows the past 24 months.
+The latest crash date alone cannot establish data completeness. Changing the
+report month updates the scorecard and charts; changing the chart's year range
+keeps the YTD scorecard fixed.
+
+The complete-year view includes fatalities, fatal crashes, a comparison with
+the prior five years, and a five-year average including the focus year. Its
+comparison periods use all available source history even outside the selected
+chart range. Rolling totals include zero-crash calendar months, and the chart
+uses preceding-year data to calculate the first visible rolling window.
+
+Five-year comparisons require all five immediately preceding years. Missing
+count fields or whole source years produce **N/A**; percentages and monthly
+indices with a zero denominator are left undefined. Within a represented year,
+months with no records count as zero. The **How these metrics are calculated**
+expander explains the definitions and flags records with more fatal crashes
+than fatal persons for review. Counts always reflect the worksheet values.
+
+No traffic-exposure rate or target has been assumed. Rates would require VMT
+covering the same roads and period; an adopted target can be added when supplied.
+
 The export runs when the dashboard opens or reruns; no background service is
 required. Refresh an already open browser tab after replacing the workbook.
 If only `Fatals.csv` is present, the dashboard can still use it directly.

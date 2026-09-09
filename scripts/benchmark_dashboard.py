@@ -97,8 +97,10 @@ def main():
                         expected_charts = 3 if view == "YTD Dashboard" else 5
                         if page.get_by_test_id("stVegaLiteChart").count() != expected_charts:
                             raise AssertionError("Chart elements accumulated or disappeared after an update.")
-                    if view == "YTD Dashboard" and args.screenshot:
-                        page.screenshot(path=str(args.screenshot))
+                    if args.screenshot:
+                        screenshot = (args.screenshot if view == "YTD Dashboard" else
+                                      args.screenshot.with_stem(args.screenshot.stem + "-annual"))
+                        page.screenshot(path=str(screenshot))
                 # Include a full browser refresh to catch cache/spec mutation.
                 page.reload()
                 canvas.wait_for(timeout=30000)

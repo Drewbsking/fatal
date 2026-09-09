@@ -101,7 +101,7 @@ class ChartTests(unittest.TestCase):
 
 class DashboardTests(unittest.TestCase):
     def test_range_updates_keep_totals_and_table_consistent(self):
-        current_year = pd.Timestamp.today().year
+        current_year = (pd.Timestamp.today().to_period('M') - 1).year
         # Keep this regression independent of the user's monthly workbook.
         data = pd.DataFrame({
             "Date": [f"1/1/{current_year - 2}", f"2/1/{current_year - 2}",
@@ -125,8 +125,15 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(len(app.exception), 0)
         self.assertEqual([(metric.label, metric.value) for metric in app.metric], original_metrics)
         self.assertEqual(list(app.dataframe[0].value.columns), [current_year - 1, current_year])
+        report_control = next(control for control in app.selectbox if control.key == 'report_period')
+        report_control.set_value(pd.Period(year=current_year - 1, month=12, freq='M')).run(timeout=30)
+        self.assertEqual(len(app.exception), 0)
+        self.assertEqual(app.metric[0].value, "7")
         app.sidebar.radio[0].set_value("Year Over Year").run(timeout=30)
         self.assertEqual(len(app.exception), 0)
+        app.slider[0].set_value((current_year - 1, current_year - 1)).run(timeout=30)
+        self.assertEqual(len(app.exception), 0)
+        self.assertIn('+4 (+133.3%)', app.metric[0].delta)
         app.slider[0].set_value((current_year - 2, current_year - 2)).run(timeout=30)
         self.assertEqual(len(app.exception), 0)
         self.assertEqual(app.metric[0].value, "3")
