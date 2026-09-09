@@ -198,10 +198,38 @@ def compute_monthly_average_from_pivot(pivot_complete: pd.DataFrame) -> pd.DataF
     return avg
 
 
-def create_average_bar_chart(avg_df: pd.DataFrame, subtitle: str) -> alt.Chart:
+def chart_spec(chart: alt.TopLevelMixin) -> dict:
+    """Keep each layer's data in its spec so chart updates arrive together.
+
+    Separately delivered, named datasets failed during layered chart updates in
+    Streamlit 1.44 ("Unrecognized data set" in the browser). These small aggregate
+    datasets can safely travel inline with the chart definition.
+    """
+    # Regression tests validate every chart and trend/label combination.
+    spec = chart.to_dict(validate=False)
+    datasets = spec.pop('datasets', {})
+
+    def inline_data(node):
+        if isinstance(node, dict):
+            data = node.get('data')
+            if isinstance(data, dict) and data.get('name') in datasets:
+                node['data'] = {'values': datasets[data['name']]}
+            for key, value in node.items():
+                if key != 'data':
+                    inline_data(value)
+        elif isinstance(node, list):
+            for item in node:
+                inline_data(item)
+
+    inline_data(spec)
+    return spec
+
+
+@st.cache_data(show_spinner=False, max_entries=64)
+def create_average_bar_chart(avg_df: pd.DataFrame, subtitle: str) -> dict:
     """Build a bar chart showing average fatalities per month."""
     if avg_df.empty:
-        return alt.Chart(pd.DataFrame({'MonthLabel': [], 'Average Fatalities': []}))
+        return chart_spec(alt.Chart(pd.DataFrame({'MonthLabel': [], 'Average Fatalities': []})).mark_bar())
     chart = (
         alt.Chart(avg_df)
         .mark_bar(color='#d04b4b', opacity=0.85)
@@ -236,13 +264,14 @@ def create_average_bar_chart(avg_df: pd.DataFrame, subtitle: str) -> alt.Chart:
         .configure_view(stroke='transparent')
         .configure(background='white')
     )
-    return chart
+    return chart_spec(chart)
 
 
-def create_ranking_bar_chart(year_totals: pd.Series, focus_year: int, title_text: str | None = None) -> alt.Chart:
+@st.cache_data(show_spinner=False, max_entries=64)
+def create_ranking_bar_chart(year_totals: pd.Series, focus_year: int, title_text: str | None = None) -> dict:
     """Horizontal bar chart ranking years (least → most fatalities)."""
     if year_totals.empty:
-        return alt.Chart(pd.DataFrame({'Year': [], 'Fatalities': []}))
+        return chart_spec(alt.Chart(pd.DataFrame({'Year': [], 'Fatalities': []})).mark_bar())
     df = year_totals.sort_values().reset_index()
     df.columns = ['Year', 'Fatalities']
     df['Year'] = df['Year'].astype(int)
@@ -270,13 +299,14 @@ def create_ranking_bar_chart(year_totals: pd.Series, focus_year: int, title_text
         .configure_view(stroke='transparent')
         .configure(background='white')
     )
-    return chart
+    return chart_spec(chart)
 
 
-def create_index_chart(index_df: pd.DataFrame, title_text: str | None = None) -> alt.Chart:
+@st.cache_data(show_spinner=False, max_entries=64)
+def create_index_chart(index_df: pd.DataFrame, title_text: str | None = None) -> dict:
     """Bar chart showing observed vs expected index for the current year."""
     if index_df.empty:
-        return alt.Chart(pd.DataFrame({'MonthLabel': [], 'IndexValue': []}))
+        return chart_spec(alt.Chart(pd.DataFrame({'MonthLabel': [], 'IndexValue': []})).mark_bar())
     plot_df = index_df.copy()
     plot_df['BarColor'] = np.where(plot_df['IndexValue'] >= 1, '#d04b4b', '#3c7dcf')
     bars = (
@@ -311,13 +341,14 @@ def create_index_chart(index_df: pd.DataFrame, title_text: str | None = None) ->
     ).configure_axis(labelColor='#000', titleColor='#000', tickColor='#000', domainColor='#000'
     ).configure_view(stroke='transparent'
     ).configure(background='white')
-    return chart
+    return chart_spec(chart)
 
 
-def create_rolling_chart(monthly_totals: pd.DataFrame, title_text: str | None = None) -> alt.Chart:
+@st.cache_data(show_spinner=False, max_entries=64)
+def create_rolling_chart(monthly_totals: pd.DataFrame, title_text: str | None = None) -> dict:
     """Line chart of 12-month rolling fatalities."""
     if monthly_totals.empty or 'Rolling12' not in monthly_totals:
-        return alt.Chart(pd.DataFrame({'Date': [], 'Rolling12': []}))
+        return chart_spec(alt.Chart(pd.DataFrame({'Date': [], 'Rolling12': []})).mark_line())
     base_line = alt.Chart(monthly_totals).mark_line(color='#333').encode(
         x=alt.X('Date:T', title='Month', axis=alt.Axis(labelColor='#000', tickColor='#000', domainColor='#000', titleColor='#000')),
         y=alt.Y('Rolling12:Q', title='12-month rolling fatalities', axis=alt.Axis(labelColor='#000', tickColor='#000', domainColor='#000', titleColor='#000')),
@@ -347,13 +378,14 @@ def create_rolling_chart(monthly_totals: pd.DataFrame, title_text: str | None = 
     ).configure_axis(labelColor='#000', titleColor='#000', tickColor='#000', domainColor='#000'
     ).configure_view(stroke='transparent'
     ).configure(background='white')
-    return chart
+    return chart_spec(chart)
 
 
-def create_annual_totals_chart(annual_totals: pd.Series, title_text: str | None = None) -> alt.Chart:
+@st.cache_data(show_spinner=False, max_entries=64)
+def create_annual_totals_chart(annual_totals: pd.Series, title_text: str | None = None) -> dict:
     """Bar and trend chart for complete annual fatality totals."""
     if annual_totals.empty:
-        return alt.Chart(pd.DataFrame({'Year': [], 'Fatalities': []}))
+        return chart_spec(alt.Chart(pd.DataFrame({'Year': [], 'Fatalities': []})).mark_bar())
 
     df = annual_totals.sort_index().reset_index()
     df.columns = ['Year', 'Fatalities']
@@ -390,9 +422,10 @@ def create_annual_totals_chart(annual_totals: pd.Series, title_text: str | None 
     ).configure_axis(labelColor='#000', titleColor='#000', tickColor='#000', domainColor='#000'
     ).configure_view(stroke='transparent'
     ).configure(background='white')
-    return chart
+    return chart_spec(chart)
 
 
+@st.cache_data(show_spinner=False, max_entries=128)
 def create_altair_chart(
     pivot_complete: pd.DataFrame,
     history_pivot: pd.DataFrame,
@@ -403,7 +436,7 @@ def create_altair_chart(
     show_history_labels: bool,
     title_text: str,
     focus_trend_label: str = 'Current-year trend',
-) -> alt.Chart:
+) -> dict:
     """Build the interactive Altair line chart and optional trend layers."""
     tidy = (
         pivot_complete.reset_index()
@@ -622,7 +655,7 @@ def create_altair_chart(
         titleColor='#000',
         labelColor='#000',
     ).configure(background='white')
-    return chart
+    return chart_spec(chart)
 
 @st.cache_data(show_spinner=False)
 def compute_annual_totals(data: pd.DataFrame) -> pd.Series:
@@ -644,7 +677,8 @@ def compute_monthly_totals_with_rolling(data: pd.DataFrame) -> pd.DataFrame:
     return monthly_totals
 
 
-def render_year_over_year(processed: pd.DataFrame, data_source: str) -> None:
+@st.fragment
+def render_year_over_year(processed: pd.DataFrame, data_source: str, output) -> None:
     """Render complete-year comparisons, excluding the partial current year."""
     current_year = pd.Timestamp.today().year
     complete_data = processed[processed['Year'] < current_year].copy()
@@ -655,137 +689,230 @@ def render_year_over_year(processed: pd.DataFrame, data_source: str) -> None:
     complete_years = sorted(int(year) for year in complete_data['Year'].unique())
     min_year, max_year = complete_years[0], complete_years[-1]
     default_start = 2015 if min_year <= 2015 <= max_year else min_year
-    with st.sidebar:
-        st.caption(f"Source: `{Path(data_source).name}`")
-        st.header("Complete Years")
-        start_year, end_year = st.slider(
-            "Year range",
-            min_year,
-            max_year,
-            (default_start, max_year),
-            key="yoy_year_range",
-        )
-        year_options = [year for year in complete_years if start_year <= year <= end_year]
-        focus_year = st.selectbox(
-            "Focus year (highlighted)",
-            list(reversed(year_options)),
-            index=0,
-            key="yoy_focus_year",
-        )
-        show_history_trend = st.checkbox(
-            "Show historical trend line for selected years",
-            value=True,
-            key="yoy_history_trend",
-        )
-        show_focus_trend = st.checkbox(
-            "Show focus-year trend line",
-            value=True,
-            key="yoy_focus_trend",
-        )
-        st.header("Labels")
-        label_mode = st.selectbox(
-            "Value label mode",
-            ["None", "Focus year", "Historical years", "All"],
-            index=0,
-            key="yoy_label_mode",
-        )
-        show_focus_labels = label_mode in {"Focus year", "All"}
-        show_history_labels = label_mode in {"Historical years", "All"}
+    st.caption(f"Source: `{Path(data_source).name}`")
+    st.header("Complete Years")
+    start_year, end_year = st.slider(
+        "Year range",
+        min_year,
+        max_year,
+        (default_start, max_year),
+        key="yoy_year_range",
+    )
+    year_options = [year for year in complete_years if start_year <= year <= end_year]
+    focus_year = st.selectbox(
+        "Focus year (highlighted)",
+        list(reversed(year_options)),
+        index=0,
+        key="yoy_focus_year",
+    )
+    show_history_trend = st.checkbox(
+        "Show historical trend line for selected years",
+        value=True,
+        key="yoy_history_trend",
+    )
+    show_focus_trend = st.checkbox(
+        "Show focus-year trend line",
+        value=True,
+        key="yoy_focus_trend",
+    )
+    st.header("Labels")
+    label_mode = st.selectbox(
+        "Value label mode",
+        ["None", "Focus year", "Historical years", "All"],
+        index=0,
+        key="yoy_label_mode",
+    )
+    show_focus_labels = label_mode in {"Focus year", "All"}
+    show_history_labels = label_mode in {"Historical years", "All"}
 
-    complete_data = complete_data[(complete_data['Year'] >= start_year) & (complete_data['Year'] <= end_year)].copy()
-    complete_years = sorted(int(year) for year in complete_data['Year'].unique())
-    st.markdown(
-        f"Showing complete years **{start_year}–{end_year}**. "
-        f"The partial current year ({current_year}) is excluded from this view. "
-        f"Focus year: **{focus_year}**."
+    with output.container():
+        complete_data = complete_data[(complete_data['Year'] >= start_year) & (complete_data['Year'] <= end_year)].copy()
+        complete_years = sorted(int(year) for year in complete_data['Year'].unique())
+        st.markdown(
+            f"Showing complete years **{start_year}–{end_year}**. "
+            f"The partial current year ({current_year}) is excluded from this view. "
+            f"Focus year: **{focus_year}**."
+        )
+
+        annual_totals = compute_annual_totals(complete_data)
+        focus_total = int(annual_totals.loc[focus_year])
+        best_year = int(annual_totals.idxmin())
+        best_value = int(annual_totals.min())
+        worst_year = int(annual_totals.idxmax())
+        worst_value = int(annual_totals.max())
+        prior_total = annual_totals.get(focus_year - 1)
+        pct_change_prior = (
+            ((focus_total - prior_total) / prior_total) * 100
+            if prior_total and prior_total > 0
+            else None
+        )
+        average_total = annual_totals.mean()
+        pct_vs_average = ((focus_total - average_total) / average_total) * 100 if average_total > 0 else None
+
+        col_focus, col_range, col_prior, col_avg = st.columns(4)
+        col_focus.metric(f"Fatalities ({focus_year})", f"{focus_total:,}")
+        col_range.metric(
+            "Best/Worst complete year",
+            f"Best {best_year}: {best_value:,}",
+            f"Worst {worst_year}: {worst_value:,}",
+            delta_color="off",
+        )
+        col_prior.metric(
+            "Focus vs prior year",
+            f"{focus_total:,}",
+            f"{pct_change_prior:+.1f}% vs {focus_year - 1}" if pct_change_prior is not None else "N/A",
+        )
+        col_avg.metric(
+            "Focus vs complete-year avg",
+            f"{focus_total:,}",
+            f"{pct_vs_average:+.1f}% vs avg" if pct_vs_average is not None else "N/A",
+        )
+
+        complete_pivot = build_cumulative_table(complete_data, start_year, end_year, cutoff_month=12)
+        if not complete_pivot.empty:
+            line_years = [year for year in complete_years if year in complete_pivot.columns]
+            pivot_complete = complete_pivot.loc[:, line_years]
+            line_chart = create_altair_chart(
+                pivot_complete,
+                pivot_complete,
+                focus_year,
+                show_focus_trend,
+                show_history_trend,
+                show_focus_labels,
+                show_history_labels,
+                title_text=f"Year-over-year cumulative fatalities ({start_year}–{end_year}) — Focus {focus_year}",
+                focus_trend_label='Focus-year trend',
+            )
+            st.vega_lite_chart(
+                line_chart,
+                use_container_width=False,
+                key=(
+                    f"yoy_line_{start_year}_{end_year}_{focus_year}_"
+                    f"{int(show_focus_trend)}_{int(show_history_trend)}_"
+                    f"{int(show_focus_labels)}_{int(show_history_labels)}"
+                ),
+            )
+
+        st.vega_lite_chart(
+            create_annual_totals_chart(annual_totals, f"Annual fatalities by complete year ({start_year}–{end_year})"),
+            use_container_width=False,
+        )
+        st.vega_lite_chart(
+            create_ranking_bar_chart(annual_totals, focus_year, f"Complete-year ranking ({start_year}–{end_year})"),
+            use_container_width=False,
+        )
+
+        avg_df = compute_monthly_average_from_pivot(complete_pivot)
+        if not avg_df.empty:
+            st.vega_lite_chart(
+                create_average_bar_chart(avg_df, f"Average monthly fatalities across complete years ({start_year}–{end_year})"),
+                use_container_width=False,
+            )
+
+        monthly_totals = compute_monthly_totals_with_rolling(complete_data)
+        st.vega_lite_chart(
+            create_rolling_chart(monthly_totals[['Date', 'Rolling12']].dropna(), f"12-month rolling fatalities through {end_year}"),
+            use_container_width=False,
+        )
+
+        with st.expander("Show complete-year totals"):
+            st.dataframe(
+                annual_totals.rename("Fatalities").astype(int).reset_index(),
+                use_container_width=True,
+            )
+
+
+@st.fragment
+def render_ytd_chart(processed: pd.DataFrame, data_source: str, chart_output, table_output) -> None:
+    """Rerun only the selected-year chart, controls, and table."""
+    years = sorted(int(year) for year in processed['Year'].unique())
+    min_year, max_year = years[0], years[-1]
+    default_start = 2015 if min_year <= 2015 <= max_year else min_year
+    current_year = pd.Timestamp.today().year
+    focus_year = current_year
+    report_year = current_year
+    report_cutoff_month = get_ytd_cutoff_month(processed, report_year)
+    report_cutoff_label = MONTH_LABELS[report_cutoff_month - 1]
+    latest_data_label = format_latest_data_date(processed)
+    site_updated_label = format_display_date(pd.Timestamp.today())
+    slider_max_year = max(max_year, current_year)
+    default_end = min(slider_max_year, current_year)
+
+    st.caption(f"Source: `{Path(data_source).name}`")
+    st.header("Years")
+    start_year, end_year = st.slider(
+        "Year range",
+        min_year,
+        slider_max_year,
+        (default_start, default_end),
+    )
+    show_history_trend = st.checkbox(
+        "Show historical trend line for selected years",
+        value=True,
+        key="history_trend",
     )
 
-    annual_totals = compute_annual_totals(complete_data)
-    focus_total = int(annual_totals.loc[focus_year])
-    best_year = int(annual_totals.idxmin())
-    best_value = int(annual_totals.min())
-    worst_year = int(annual_totals.idxmax())
-    worst_value = int(annual_totals.max())
-    prior_total = annual_totals.get(focus_year - 1)
-    pct_change_prior = (
-        ((focus_total - prior_total) / prior_total) * 100
-        if prior_total and prior_total > 0
-        else None
-    )
-    average_total = annual_totals.mean()
-    pct_vs_average = ((focus_total - average_total) / average_total) * 100 if average_total > 0 else None
+    st.header("Current Year")
+    st.caption(f"Highlighted year: **{focus_year}**")
+    show_focus_trend = st.checkbox("Show current-year trend line", value=True, key="focus_trend")
 
-    col_focus, col_range, col_prior, col_avg = st.columns(4)
-    col_focus.metric(f"Fatalities ({focus_year})", f"{focus_total:,}")
-    col_range.metric(
-        "Best/Worst complete year",
-        f"Best {best_year}: {best_value:,}",
-        f"Worst {worst_year}: {worst_value:,}",
-        delta_color="off",
+    st.header("Labels")
+    label_mode = st.selectbox(
+        "Value label mode",
+        ["None", "Current year", "Historical years", "All"],
+        index=0,
     )
-    col_prior.metric(
-        "Focus vs prior year",
-        f"{focus_total:,}",
-        f"{pct_change_prior:+.1f}% vs {focus_year - 1}" if pct_change_prior is not None else "N/A",
-    )
-    col_avg.metric(
-        "Focus vs complete-year avg",
-        f"{focus_total:,}",
-        f"{pct_vs_average:+.1f}% vs avg" if pct_vs_average is not None else "N/A",
-    )
+    show_focus_labels = label_mode in {"Current year", "All"}
+    show_history_labels = label_mode in {"Historical years", "All"}
 
-    complete_pivot = build_cumulative_table(complete_data, start_year, end_year, cutoff_month=12)
-    if not complete_pivot.empty:
-        line_years = [year for year in complete_years if year in complete_pivot.columns]
-        pivot_complete = complete_pivot.loc[:, line_years]
-        line_chart = create_altair_chart(
+    with chart_output.container():
+        slider_years = [year for year in years if start_year <= year <= end_year]
+        display_years = sorted(set(slider_years + [focus_year]))
+        pivot_span_start, pivot_span_end = display_years[0], display_years[-1]
+        chart_cutoff_month = report_cutoff_month
+        chart_cutoff_label = report_cutoff_label
+
+        pivot_full = build_cumulative_table(processed, pivot_span_start, pivot_span_end, cutoff_month=chart_cutoff_month)
+        if pivot_full.empty:
+            st.warning("Not enough data to build the visualization. Try adjusting the selected years.")
+            st.stop()
+        pivot_complete = pivot_full.loc[:, [col for col in display_years if col in pivot_full.columns]]
+        ytd_history_pivot = build_cumulative_table(processed, years[0], report_year, cutoff_month=report_cutoff_month)
+        if ytd_history_pivot.empty:
+            ytd_history_pivot = pivot_complete.copy()
+
+        displayed_text = ", ".join(str(year) for year in pivot_complete.columns)
+        st.markdown(
+            f"Showing {len(pivot_complete.columns)} year(s): **{displayed_text}** through **{chart_cutoff_label}** "
+            f"(current year {focus_year}, slider {start_year}–{end_year})."
+        )
+
+        st.caption(f"Latest record in source data: **{latest_data_label}**.")
+        st.caption(f"Site updated: **{site_updated_label}**.")
+
+        history_pivot = pivot_complete if len(pivot_complete.columns) > 1 else ytd_history_pivot
+
+        chart = create_altair_chart(
             pivot_complete,
-            pivot_complete,
+            history_pivot,
             focus_year,
             show_focus_trend,
             show_history_trend,
             show_focus_labels,
             show_history_labels,
-            title_text=f"Year-over-year cumulative fatalities ({start_year}–{end_year}) — Focus {focus_year}",
-            focus_trend_label='Focus-year trend',
+            title_text=f"Year-to-Date Fatalities ({start_year}–{end_year}) — Current Year {focus_year}",
         )
-        st.altair_chart(
-            line_chart,
-            use_container_width=False,
-            key=(
-                f"yoy_line_{start_year}_{end_year}_{focus_year}_"
-                f"{int(show_focus_trend)}_{int(show_history_trend)}_"
-                f"{int(show_focus_labels)}_{int(show_history_labels)}"
-            ),
+        chart_key = (
+            f"ytd_chart_{start_year}_{end_year}_{focus_year}_{chart_cutoff_month}_"
+            f"{int(show_focus_trend)}_{int(show_history_trend)}_"
+            f"{int(show_focus_labels)}_{int(show_history_labels)}"
         )
+        st.vega_lite_chart(chart, use_container_width=False, key=chart_key)
 
-    st.altair_chart(
-        create_annual_totals_chart(annual_totals, f"Annual fatalities by complete year ({start_year}–{end_year})"),
-        use_container_width=False,
-    )
-    st.altair_chart(
-        create_ranking_bar_chart(annual_totals, focus_year, f"Complete-year ranking ({start_year}–{end_year})"),
-        use_container_width=False,
-    )
-
-    avg_df = compute_monthly_average_from_pivot(complete_pivot)
-    if not avg_df.empty:
-        st.altair_chart(
-            create_average_bar_chart(avg_df, f"Average monthly fatalities across complete years ({start_year}–{end_year})"),
-            use_container_width=False,
-        )
-
-    monthly_totals = compute_monthly_totals_with_rolling(complete_data)
-    st.altair_chart(
-        create_rolling_chart(monthly_totals[['Date', 'Rolling12']].dropna(), f"12-month rolling fatalities through {end_year}"),
-        use_container_width=False,
-    )
-
-    with st.expander("Show complete-year totals"):
-        st.dataframe(
-            annual_totals.rename("Fatalities").astype(int).reset_index(),
-            use_container_width=True,
-        )
+    with table_output.container():
+        with st.expander("Show cumulative table"):
+            formatted = pivot_complete.round(0).fillna(0).astype(int)
+            st.dataframe(formatted, use_container_width=True)
 
 
 def main():
@@ -813,95 +940,22 @@ def main():
             key="dashboard_view",
         )
     if view == "Year Over Year":
-        render_year_over_year(processed, data_source)
+        output = st.empty()
+        with st.sidebar:
+            render_year_over_year(processed, data_source, output)
         return
 
-    years = sorted(int(year) for year in processed['Year'].unique())
-    min_year, max_year = years[0], years[-1]
-    default_start = 2015 if min_year <= 2015 <= max_year else min_year
-    current_year = pd.Timestamp.today().year
-    focus_year = current_year
-    report_year = current_year
+    report_year = pd.Timestamp.today().year
     report_cutoff_month = get_ytd_cutoff_month(processed, report_year)
     report_cutoff_label = MONTH_LABELS[report_cutoff_month - 1]
-    latest_data_label = format_latest_data_date(processed)
-    site_updated_label = format_display_date(pd.Timestamp.today())
-    slider_max_year = max(max_year, current_year)
-    default_end = min(slider_max_year, current_year)
-
-    with st.sidebar:
-        st.caption(f"Source: `{Path(data_source).name}`")
-        st.header("Years")
-        start_year, end_year = st.slider(
-            "Year range",
-            min_year,
-            slider_max_year,
-            (default_start, default_end),
-        )
-        show_history_trend = st.checkbox(
-            "Show historical trend line for selected years",
-            value=True,
-            key="history_trend",
-        )
-
-        st.header("Current Year")
-        st.caption(f"Highlighted year: **{focus_year}**")
-        show_focus_trend = st.checkbox("Show current-year trend line", value=True, key="focus_trend")
-
-        st.header("Labels")
-        label_mode = st.selectbox(
-            "Value label mode",
-            ["None", "Current year", "Historical years", "All"],
-            index=0,
-        )
-        show_focus_labels = label_mode in {"Current year", "All"}
-        show_history_labels = label_mode in {"Historical years", "All"}
-
-    slider_years = [year for year in years if start_year <= year <= end_year]
-    display_years = sorted(set(slider_years + [focus_year]))
-    pivot_span_start, pivot_span_end = display_years[0], display_years[-1]
-    chart_cutoff_month = report_cutoff_month
-    chart_cutoff_label = report_cutoff_label
-
-    pivot_full = build_cumulative_table(processed, pivot_span_start, pivot_span_end, cutoff_month=chart_cutoff_month)
-    if pivot_full.empty:
-        st.warning("Not enough data to build the visualization. Try adjusting the selected years.")
-        st.stop()
-    pivot_complete = pivot_full.loc[:, [col for col in display_years if col in pivot_full.columns]]
-    ytd_history_pivot = build_cumulative_table(processed, years[0], report_year, cutoff_month=report_cutoff_month)
-    if ytd_history_pivot.empty:
-        ytd_history_pivot = pivot_complete.copy()
-
-    displayed_text = ", ".join(str(year) for year in pivot_complete.columns)
-    st.markdown(
-        f"Showing {len(pivot_complete.columns)} year(s): **{displayed_text}** through **{chart_cutoff_label}** "
-        f"(current year {focus_year}, slider {start_year}–{end_year})."
-    )
-
-    st.caption(f"Latest record in source data: **{latest_data_label}**.")
-    st.caption(f"Site updated: **{site_updated_label}**.")
-
-    history_pivot = pivot_complete if len(pivot_complete.columns) > 1 else ytd_history_pivot
-
-    chart = create_altair_chart(
-        pivot_complete,
-        history_pivot,
-        focus_year,
-        show_focus_trend,
-        show_history_trend,
-        show_focus_labels,
-        show_history_labels,
-        title_text=f"Year-to-Date Fatalities ({start_year}–{end_year}) — Current Year {focus_year}",
-    )
-    chart_key = (
-        f"ytd_chart_{start_year}_{end_year}_{focus_year}_{chart_cutoff_month}_"
-        f"{int(show_focus_trend)}_{int(show_history_trend)}_"
-        f"{int(show_focus_labels)}_{int(show_history_labels)}"
-    )
-    st.altair_chart(chart, use_container_width=False, key=chart_key)
+    first_year = int(processed['Year'].min())
+    full_pivot = build_cumulative_table(processed, first_year, report_year, report_cutoff_month)
+    if full_pivot.empty:
+        st.warning("Not enough data to build the visualization.")
+        return
+    chart_output = st.empty()
 
     # From here down, use full-history YTD data with zero-fatality months carried through the cutoff.
-    full_pivot = ytd_history_pivot if not ytd_history_pivot.empty else pivot_complete
     year_totals_ytd = get_ytd_totals(full_pivot)
 
     if not year_totals_ytd.empty:
@@ -966,16 +1020,16 @@ def main():
         0,
     )
     index_chart = create_index_chart(index_df, title_text=f"Current month index ({report_year} vs 5-year avg through {report_cutoff_label})")
-    st.altair_chart(index_chart, use_container_width=False)
+    st.vega_lite_chart(index_chart, use_container_width=False)
 
     # Year ranking as bar chart (all years, same YTD cutoff)
-    focus_for_ranking = report_year if not year_totals_ytd.empty else focus_year
+    focus_for_ranking = report_year
     ranking_chart = create_ranking_bar_chart(year_totals_ytd, focus_for_ranking, title_text=f"Year ranking through {report_cutoff_label} (current year {report_year})")
-    st.altair_chart(ranking_chart, use_container_width=False)
+    st.vega_lite_chart(ranking_chart, use_container_width=False)
 
-    with st.expander("Show cumulative table"):
-        formatted = pivot_complete.round(0).fillna(0).astype(int)
-        st.dataframe(formatted, use_container_width=True)
+    table_output = st.empty()
+    with st.sidebar:
+        render_ytd_chart(processed, data_source, chart_output, table_output)
 
 
 if __name__ == "__main__":

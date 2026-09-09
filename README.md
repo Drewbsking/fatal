@@ -17,6 +17,12 @@ An unchanged workbook does not rewrite the CSV. A small ignored
 also works when the copied file has an older timestamp. Deleting that tracking
 file simply causes another export.
 
+Year range, trend, and label controls update only their dashboard section.
+Changing these controls does not reread the monthly workbook. A browser refresh
+still checks for a replacement workbook and updates the CSV as described above.
+Chart definitions are cached by their data and options, and each chart layer
+includes its own data to avoid blank charts during updates.
+
 The export runs when the dashboard opens or reruns; no background service is
 required. Refresh an already open browser tab after replacing the workbook.
 If only `Fatals.csv` is present, the dashboard can still use it directly.
@@ -48,4 +54,11 @@ Run the export regression checks with:
 
 ```powershell
 py -3.13 -m unittest discover -s tests -v
+```
+
+An optional real-browser check exercises both year sliders, checks JavaScript
+errors, and prints update timings. It needs Playwright and its Chromium browser:
+
+```powershell
+py -3.13 scripts/benchmark_dashboard.py
 ```
