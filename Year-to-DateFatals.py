@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
+import textwrap
 
 import altair as alt
 import numpy as np
@@ -20,8 +22,7 @@ DEFAULT_SHEET_NAME = "Crash Summaries"
 DEFAULT_FILES = ("Fatals.xlsx", "Fatals.csv", "Fatals.xls")
 MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
                 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-CHART_WIDTH = 820  # ~8.5in at ~96dpi
-CHART_HEIGHT = 550  # ~5.5in at ~100dpi
+CHART_HEIGHT = 400  # Leave room for wrapped titles and legends on phones.
 MARKER_SHAPES = [
     'circle',
     'square',
@@ -201,7 +202,7 @@ def compute_monthly_average_from_pivot(pivot_complete: pd.DataFrame) -> pd.DataF
 
 
 def chart_spec(chart: alt.TopLevelMixin) -> dict:
-    """Keep each layer's data in its spec so chart updates arrive together.
+    """Fit charts to the screen and keep each layer's data in the same spec.
 
     Separately delivered, named datasets failed during layered chart updates in
     Streamlit 1.44 ("Unrecognized data set" in the browser). These small aggregate
@@ -224,6 +225,24 @@ def chart_spec(chart: alt.TopLevelMixin) -> dict:
                 inline_data(item)
 
     inline_data(spec)
+    # Fit the whole canvas (including axes) to its container on resize. Keep
+    # titles inside Vega so image downloads retain the reporting context.
+    spec['width'] = 'container'
+    spec['autosize'] = {'type': 'fit-x', 'contains': 'padding', 'resize': True}
+    title = spec.get('title')
+    if isinstance(title, dict) and isinstance(title.get('text'), str):
+        text = title['text']
+        title['text'] = {'expr': (
+            f"width < 350 ? {json.dumps(textwrap.wrap(text, 26))} : "
+            f"width < 600 ? {json.dumps(textwrap.wrap(text, 48))} : {json.dumps(text)}"
+        )}
+        title['fontSize'] = 16
+        title['lineHeight'] = 20
+    config = spec.setdefault('config', {})
+    config.setdefault('axis', {}).update(labelFontSize=11, titleFontSize=12)
+    config.setdefault('legend', {}).update(
+        orient='bottom', labelFontSize=12, titleFontSize=12,
+    )
     return spec
 
 
@@ -258,7 +277,6 @@ def create_average_bar_chart(avg_df: pd.DataFrame, subtitle: str) -> dict:
             ],
         )
         .properties(
-            width=min(CHART_WIDTH, 850),
             height=260,
             title=alt.TitleParams(text=subtitle, color='#000', fontSize=16, anchor='start'),
         )
@@ -294,7 +312,6 @@ def create_ranking_bar_chart(year_totals: pd.Series, focus_year: int, title_text
             tooltip=['Year', 'Fatalities'],
         )
         .properties(
-            width=min(CHART_WIDTH, 850),
             height=280,
             title=alt.TitleParams(text=title_text or 'Year ranking (least → most fatalities)', color='#000', fontSize=16, anchor='start'),
         )
@@ -338,7 +355,6 @@ def create_index_chart(index_df: pd.DataFrame, title_text: str | None = None) ->
     )
     baseline_rule = alt.Chart(pd.DataFrame({'y': [1]})).mark_rule(color='#000', strokeDash=[4, 4]).encode(y='y:Q')
     chart = alt.layer(bars, baseline_rule).properties(
-        width=min(CHART_WIDTH, 850),
         height=260,
         title=alt.TitleParams(text=title_text or 'Current month index (observed vs 5-year avg)', color='#000', fontSize=16, anchor='start'),
     ).configure_axis(labelColor='#000', titleColor='#000', tickColor='#000', domainColor='#000'
@@ -375,7 +391,6 @@ def create_rolling_chart(monthly_totals: pd.DataFrame, title_text: str | None = 
         layers.append(markers)
 
     chart = alt.layer(*layers).properties(
-        width=min(CHART_WIDTH, 850),
         height=260,
         title=alt.TitleParams(text=title_text or '12-month rolling fatalities', color='#000', fontSize=16, anchor='start'),
     ).configure_axis(labelColor='#000', titleColor='#000', tickColor='#000', domainColor='#000'
@@ -420,7 +435,6 @@ def create_annual_totals_chart(annual_totals: pd.Series, title_text: str | None 
         layers.append(trend)
 
     chart = alt.layer(*layers).properties(
-        width=min(CHART_WIDTH, 850),
         height=320,
         title=alt.TitleParams(text=title_text or 'Annual fatalities by complete year', color='#000', fontSize=16, anchor='start'),
     ).configure_axis(labelColor='#000', titleColor='#000', tickColor='#000', domainColor='#000'
@@ -511,7 +525,7 @@ def create_altair_chart(
                 titleColor='#000',
                 symbolType='stroke',
                 symbolStrokeWidth=3,
-                columns=2,
+                columns=alt.ExprRef(expr='width < 350 ? 3 : 6'),
             ),
         ),
     )
@@ -598,10 +612,12 @@ def create_altair_chart(
                 scale=alt.Scale(domain=trend_domain, range=[trend_color_map[label] for label in trend_domain]),
                 legend=alt.Legend(
                     title='Trend line',
+                    orient='top',
                     labelColor='#000',
                     titleColor='#000',
                     symbolType='stroke',
                     symbolStrokeWidth=3,
+                    columns=alt.ExprRef(expr='width < 350 ? 1 : 2'),
                 ),
             ),
         )
@@ -639,8 +655,7 @@ def create_altair_chart(
             layers.append(history_labels)
 
     chart = alt.layer(*layers).resolve_scale(color='independent').properties(
-        width=min(CHART_WIDTH, 850),
-        height=min(CHART_HEIGHT, 520),
+        height=CHART_HEIGHT,
         title=alt.TitleParams(
             text=title_text,
             color='#000',
@@ -869,7 +884,7 @@ def render_year_over_year(processed: pd.DataFrame, data_source: str, output) -> 
             )
             st.vega_lite_chart(
                 line_chart,
-                use_container_width=False,
+                use_container_width=True,
                 key=(
                     f"yoy_line_{start_year}_{end_year}_{focus_year}_"
                     f"{int(show_focus_trend)}_{int(show_history_trend)}_"
@@ -879,25 +894,25 @@ def render_year_over_year(processed: pd.DataFrame, data_source: str, output) -> 
 
         st.vega_lite_chart(
             create_annual_totals_chart(annual_totals, f"Annual fatalities by complete year ({start_year}–{end_year})"),
-            use_container_width=False,
+            use_container_width=True,
         )
         st.vega_lite_chart(
             create_ranking_bar_chart(annual_totals, focus_year, f"Complete-year ranking ({start_year}–{end_year})"),
-            use_container_width=False,
+            use_container_width=True,
         )
 
         avg_df = compute_monthly_average_from_pivot(complete_pivot)
         if not avg_df.empty:
             st.vega_lite_chart(
                 create_average_bar_chart(avg_df, f"Average monthly fatalities across complete years ({start_year}–{end_year})"),
-                use_container_width=False,
+                use_container_width=True,
             )
 
         monthly_totals = compute_monthly_totals_with_rolling(processed, through_year=end_year)
         monthly_totals = monthly_totals[monthly_totals['Year'].between(start_year, end_year)]
         st.vega_lite_chart(
             create_rolling_chart(monthly_totals[['Date', 'Rolling12']].dropna(), f"12-month rolling fatalities through {end_year}"),
-            use_container_width=False,
+            use_container_width=True,
         )
 
         with st.expander("Show complete-year totals"):
@@ -994,7 +1009,7 @@ def render_ytd_chart(processed: pd.DataFrame, data_source: str, chart_output, ta
             f"{int(show_focus_trend)}_{int(show_history_trend)}_"
             f"{int(show_focus_labels)}_{int(show_history_labels)}"
         )
-        st.vega_lite_chart(chart, use_container_width=False, key=chart_key)
+        st.vega_lite_chart(chart, use_container_width=True, key=chart_key)
 
     with table_output.container():
         with st.expander("Show cumulative table"):
@@ -1003,6 +1018,31 @@ def render_ytd_chart(processed: pd.DataFrame, data_source: str, chart_output, ta
 
 
 def main():
+    st.html("""
+        <style>
+        /* Metric deltas otherwise truncate in tablet columns. */
+        [data-testid="stMetricLabel"] p,
+        [data-testid="stMetricDelta"] > div {
+            white-space: normal;
+            overflow-wrap: anywhere;
+            overflow: visible;
+            text-overflow: clip;
+        }
+        @media (max-width: 640px) {
+            [data-testid="stMainBlockContainer"] { padding-top: 3.5rem; }
+            [data-testid="stMain"] h1 { font-size: 2rem; }
+        }
+        @media (pointer: coarse) {
+            [data-testid="stSidebarCollapsedControl"] button,
+            [data-testid="stSidebarCollapseButton"] button {
+                min-width: 44px;
+                min-height: 44px;
+            }
+            [data-testid="stCheckbox"] label,
+            [data-testid="stRadio"] label { min-height: 44px; }
+        }
+        </style>
+    """)
     st.title("Traffic Fatalities Dashboard")
     st.caption("Review current year-to-date fatality trends and complete year-over-year comparisons.")
 
@@ -1056,7 +1096,7 @@ def main():
         index_chart = create_index_chart(
             index_df, title_text=f"Monthly fatalities / prior 5-year average ({report_year}, Jan–{report_cutoff_label})",
         )
-        st.vega_lite_chart(index_chart, use_container_width=False)
+        st.vega_lite_chart(index_chart, use_container_width=True)
         if index_df['IndexValue'].isna().any():
             st.caption("Months with a zero or unavailable five-year baseline have no defined index.")
     else:
@@ -1067,7 +1107,7 @@ def main():
         year_totals_ytd, report_year,
         title_text=f"Recorded fatalities through {report_cutoff_label} (report year {report_year})",
     )
-    st.vega_lite_chart(ranking_chart, use_container_width=False)
+    st.vega_lite_chart(ranking_chart, use_container_width=True)
     table_output = st.empty()
     render_metric_notes(processed)
     with st.sidebar:

@@ -23,6 +23,14 @@ still checks for a replacement workbook and updates the CSV as described above.
 Chart definitions are cached by their data and options, and each chart layer
 includes its own data to avoid blank charts during updates.
 
+## Phones and tablets
+
+Both views resize charts when the screen width or orientation changes. Chart
+titles wrap, year legends sit below the plots, and trend legends sit above them.
+KPI cards stack on phones; longer comparisons wrap within tablet columns.
+On small screens, tap the arrow at the top left to open the view, reporting
+month, year range, and label controls. Wide data tables scroll within the table.
+
 ## Scorecards
 
 The YTD view shows fatalities, fatal crashes, the difference from the prior
@@ -91,4 +99,16 @@ errors, and prints update timings. It needs Playwright and its Chromium browser:
 
 ```powershell
 py -3.13 scripts/benchmark_dashboard.py
+```
+
+The mobile check exercises both views in Chromium and WebKit at 320, 375, 390,
+and 768 pixels wide, including touch controls and rotation to landscape. It
+checks chart rendering, page overflow, KPI truncation, tables, and browser errors.
+These are browser emulations, not physical iPhone or Android device tests.
+
+```powershell
+py -3.13 -m playwright install chromium webkit
+py -3.13 scripts/check_mobile.py
+# Optional screenshots of scorecards and complete chart canvases:
+py -3.13 scripts/check_mobile.py --screenshots "$env:TEMP/fatal-mobile-check"
 ```
