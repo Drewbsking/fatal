@@ -10,7 +10,7 @@ import pandas as pd
 import streamlit as st
 
 from export_fatals import export_fatals_csv
-from fatal_metrics import change_label, monthly_comparison, period_summary, rolling_monthly_totals
+from fatal_metrics import annual_ytd_comparison, change_label, monthly_comparison, period_summary, rolling_monthly_totals
 
 st.set_page_config(
     page_title="Traffic Fatalities Dashboard",
@@ -284,6 +284,35 @@ def create_average_bar_chart(avg_df: pd.DataFrame, subtitle: str) -> dict:
         .configure_view(stroke='transparent')
         .configure(background='white')
     )
+    return chart_spec(chart)
+
+
+@st.cache_data(show_spinner=False, max_entries=64)
+def create_ytd_comparison_chart(comparison: pd.DataFrame, title_text: str) -> dict:
+    """Chronological bars: matching YTD months followed by the rest of past years."""
+    base = alt.Chart(comparison).encode(
+        y=alt.Y('Year:O', sort='ascending', title=None,
+                axis=alt.Axis(domain=False, ticks=False, labelPadding=8, labelColor='#333')),
+        tooltip=[alt.Tooltip('Year:O', title='Year'),
+                 alt.Tooltip('YTD:Q', title='Through reporting month', format=',.0f'),
+                 alt.Tooltip('Annual:Q', title='Full year (past years only)', format=',.0f')],
+    )
+    # Reserve space for end labels, including the explicit YTD label when an
+    # historical annual total is unavailable. Zero totals retain a visible row.
+    maximum = max(1.0, float(comparison['DisplayTotal'].max())) if not comparison.empty else 1.0
+    scale = alt.Scale(domain=[0, maximum], zero=True, rangeMax={'expr': 'max(0, width - 64)'})
+    remainder = base.transform_filter('isValid(datum.Annual)').mark_bar(color='#7e4ea5').encode(
+        x=alt.X('YTD:Q', axis=None, scale=scale), x2='Annual:Q',
+    )
+    ytd = base.mark_bar(color='#d9a2f2').encode(x=alt.X('YTD:Q', axis=None, scale=scale))
+    labels = base.mark_text(align='left', baseline='middle', dx=5, color='#333', fontSize=11).encode(
+        x=alt.X('DisplayTotal:Q', axis=None, scale=scale), text='TotalLabel:N',
+    )
+    chart = (alt.layer(remainder, ytd, labels)
+             .properties(height=max(48, len(comparison) * 24),
+                         title=alt.TitleParams(text=title_text, anchor='start', color='#333'))
+             .configure_scale(bandPaddingInner=0.18, bandPaddingOuter=0.12)
+             .configure_view(stroke=None).configure(background='white'))
     return chart_spec(chart)
 
 
@@ -990,6 +1019,28 @@ def render_ytd_chart(processed: pd.DataFrame, data_source: str, chart_output, ta
         )
 
         st.caption(f"Latest record in source data: **{latest_data_label}**.")
+
+        comparison = annual_ytd_comparison(processed, report_year, report_cutoff_month)
+        comparison = comparison[comparison['Year'].isin(display_years)]
+        report_total = valid_years.get(report_year)
+        st.subheader('How fatalities through the reporting month compare with past years')
+        st.markdown(
+            f"Through **{pd.Period(year=report_year, month=report_cutoff_month, freq='M').strftime('%B %Y')}**, "
+            f"there were **{report_total:,.0f} fatalities**. "
+            '<span style="background-color:#d9a2f2;color:#222;padding:0 3px">Light purple</span> '
+            f'shows January through {pd.Timestamp(2000, report_cutoff_month, 1):%B} in each year. '
+            '<span style="background-color:#7e4ea5;color:white;padding:0 3px">Dark purple</span> '
+            'shows the rest of each past year. End labels show annual totals; '
+            'the report year shows only its year-to-date total.',
+            unsafe_allow_html=True,
+        )
+        st.vega_lite_chart(
+            create_ytd_comparison_chart(
+                comparison, f'Annual fatalities — YTD through {report_cutoff_label} {report_year}',
+            ), use_container_width=True, key=f'ytd_comparison_{start_year}_{end_year}_{report_year}_{report_cutoff_month}',
+        )
+        if comparison.loc[comparison['Year'] < report_year, 'Annual'].isna().any():
+            st.caption('Past years with missing annual counts show only their known YTD total, labeled YTD.')
 
         history_pivot = pivot_complete if len(pivot_complete.columns) > 1 else ytd_history_pivot
 

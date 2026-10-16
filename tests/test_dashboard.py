@@ -82,7 +82,10 @@ class ChartTests(unittest.TestCase):
                               "Expected": [2, 2], "IndexValue": [0.5, 1.0]})
         rolling = pd.DataFrame({"Date": pd.to_datetime(["2025-04-01", "2025-05-01"]),
                                 "Rolling12": [30.0, 31.0]})
+        comparison = pd.DataFrame({'Year': [2024, 2025], 'YTD': [3, 4], 'Annual': [5, None],
+                                   'DisplayTotal': [5, 4], 'TotalLabel': ['5', '4']})
         for function, data in [
+            (dashboard.create_ytd_comparison_chart, comparison),
             (dashboard.create_average_bar_chart, average),
             (dashboard.create_index_chart, index),
             (dashboard.create_rolling_chart, rolling),

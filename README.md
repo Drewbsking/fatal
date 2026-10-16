@@ -45,6 +45,13 @@ The latest crash date alone cannot establish data completeness. Changing the
 report month updates the scorecard and charts; changing the chart's year range
 keeps the YTD scorecard fixed.
 
+The YTD view also compares annual fatalities using horizontal purple bars.
+Light purple shows fatalities through the selected reporting month in every
+year; dark purple shows the remainder of each past year. End labels show past
+annual totals and the report year's YTD total. The chart follows the year range
+and always includes the report year. Missing annual counts leave only the known
+YTD portion, explicitly labeled YTD; years with unknown YTD counts are omitted.
+
 The complete-year view includes fatalities, fatal crashes, a comparison with
 the prior five years, and a five-year average including the focus year. Its
 comparison periods use all available source history even outside the selected

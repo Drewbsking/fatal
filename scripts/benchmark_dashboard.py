@@ -94,7 +94,7 @@ def main():
                         statuses = completions[completion_start:]
                         if statuses != [ForwardMsg.FINISHED_FRAGMENT_RUN_SUCCESSFULLY]:
                             raise AssertionError(f"Slider reran more than its section: {statuses}")
-                        expected_charts = 3 if view == "YTD Dashboard" else 5
+                        expected_charts = 4 if view == "YTD Dashboard" else 5
                         if page.get_by_test_id("stVegaLiteChart").count() != expected_charts:
                             raise AssertionError("Chart elements accumulated or disappeared after an update.")
                     if args.screenshot:

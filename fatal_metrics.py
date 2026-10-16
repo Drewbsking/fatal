@@ -102,6 +102,29 @@ def monthly_comparison(data: pd.DataFrame, year: int, month: int) -> pd.DataFram
     return pd.DataFrame(rows)
 
 
+def annual_ytd_comparison(data: pd.DataFrame, year: int, month: int) -> pd.DataFrame:
+    """Match calendar months across years, with full totals only before the report year."""
+    columns = ['Year', 'YTD', 'Annual', 'DisplayTotal', 'TotalLabel']
+    monthly = monthly_counts(data, through=pd.Period(year=year, month=month, freq='M'))
+    rows = []
+    for selected_year in sorted(set(monthly.index.year)):
+        start = pd.Period(year=selected_year, month=1, freq='M')
+        cutoff = pd.Period(year=selected_year, month=month, freq='M')
+        ytd = period_total(monthly, 'Fatal Persons', start, cutoff)
+        if ytd is None:
+            continue
+        annual = (period_total(monthly, 'Fatal Persons', start,
+                               pd.Period(year=selected_year, month=12, freq='M'))
+                  if selected_year < year else None)
+        total = annual if annual is not None else ytd
+        label = f'{total:,.0f}'
+        if selected_year < year and annual is None:
+            label += ' YTD'
+        rows.append({'Year': selected_year, 'YTD': ytd, 'Annual': annual,
+                     'DisplayTotal': total, 'TotalLabel': label})
+    return pd.DataFrame(rows, columns=columns)
+
+
 def rolling_monthly_totals(data: pd.DataFrame, through: pd.Period | None = None) -> pd.DataFrame:
     monthly = monthly_counts(data, through=through)
     result = monthly.reset_index()

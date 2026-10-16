@@ -119,7 +119,7 @@ def exercise_view(page, annual):
         report.get_by_role("combobox").tap()
         page.get_by_role("option").nth(1).tap()
     sidebar(page, False)
-    expected_charts = 5 if annual else 3
+    expected_charts = 5 if annual else 4
     result = check_layout(page, expected_charts)
     table_label = "Show complete-year totals" if annual else "Show cumulative table"
     page.get_by_text(table_label, exact=True).tap()

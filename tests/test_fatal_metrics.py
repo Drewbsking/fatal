@@ -4,7 +4,7 @@ import unittest
 
 import pandas as pd
 
-from fatal_metrics import change_label, monthly_comparison, monthly_counts, period_summary, rolling_monthly_totals
+from fatal_metrics import annual_ytd_comparison, change_label, monthly_comparison, monthly_counts, period_summary, rolling_monthly_totals
 
 
 def records(rows):
@@ -14,6 +14,30 @@ def records(rows):
 
 
 class MetricTests(unittest.TestCase):
+    def test_annual_comparison_matches_months_and_excludes_report_year_future_records(self):
+        data = records([('2024-02-29', 2, 1), ('2024-03-01', 3, 1),
+                        ('2025-02-28', 4, 1), ('2025-03-01', 20, 1), ('2026-01-01', 99, 1)])
+        comparison = annual_ytd_comparison(data, 2025, 2).set_index('Year')
+        self.assertEqual(comparison.index.tolist(), [2024, 2025])
+        self.assertEqual(comparison['YTD'].tolist(), [2, 4])
+        self.assertEqual(comparison['DisplayTotal'].tolist(), [5, 4])
+        self.assertTrue(pd.isna(comparison.loc[2025, 'Annual']))
+        december = annual_ytd_comparison(data, 2025, 12).set_index('Year')
+        self.assertEqual(december.loc[2024, 'YTD'], december.loc[2024, 'Annual'])
+        self.assertEqual(december.loc[2025, 'DisplayTotal'], 24)
+
+    def test_annual_comparison_keeps_unknown_counts_distinct_from_zero(self):
+        data = records([('2021-01-01', None, 1), ('2023-01-01', 2, 1),
+                        ('2023-12-01', None, 1), ('2024-12-01', 3, 1), ('2025-01-01', 0, 0)])
+        comparison = annual_ytd_comparison(data, 2025, 2).set_index('Year')
+        self.assertEqual(comparison.index.tolist(), [2023, 2024, 2025])
+        self.assertTrue(pd.isna(comparison.loc[2023, 'Annual']))
+        self.assertEqual(comparison.loc[2023, 'TotalLabel'], '2 YTD')
+        self.assertEqual(comparison.loc[2024, 'YTD'], 0)
+        self.assertEqual(comparison.loc[2024, 'Annual'], 3)
+        self.assertEqual(comparison.loc[2025, 'TotalLabel'], '0')
+        self.assertTrue(annual_ytd_comparison(data.iloc[:0], 2025, 2).empty)
+
     def test_rolling_year_includes_zero_months_and_excludes_thirteenth_month(self):
         data = records([('2024-01-01', 7, 1), ('2025-01-01', 2, 1), ('2025-12-01', 3, 1)])
         monthly = rolling_monthly_totals(data)
